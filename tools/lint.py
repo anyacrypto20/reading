@@ -179,6 +179,19 @@ def check(text):
         else:
             run = 0
 
+    # синтаксичний тік: усе нанизане через «бо» та «і»
+    words = re.findall(r"\b\w+\b", text.lower())
+    n_words = max(len(words), 1)
+    n_bo = sum(1 for w in words if w == "бо")
+    if n_bo >= 4 or n_bo / n_words > 0.012:
+        stops.append((0, f"«бо» {n_bo} разів",
+                      "усе нанизане через «бо»: переписати іншими зв'язками"))
+    for i, s in enumerate(sentences(text)):
+        n_i = len(re.findall(r"(?<=[\s,])і\s", " " + s.lower()))
+        if n_i >= 4:
+            warns.append((0, s[:70],
+                          "ланцюг через «і»: розбити речення"))
+
     # питання в кінці кожного повідомлення
     blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip()]
     if len(blocks) >= 3:
