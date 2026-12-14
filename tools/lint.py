@@ -183,9 +183,11 @@ def check(text):
     words = re.findall(r"\b\w+\b", text.lower())
     n_words = max(len(words), 1)
     n_bo = sum(1 for w in words if w == "бо")
-    if n_bo >= 4 or n_bo / n_words > 0.012:
-        stops.append((0, f"«бо» {n_bo} разів",
-                      "усе нанизане через «бо»: переписати іншими зв'язками"))
+    n_expl = n_bo + len(re.findall(r"\bтому що\b|\bчерез те,? що\b|\bадже\b|\bоскільки\b",
+                                   text.lower()))
+    if n_bo >= 3 or n_expl >= 4 or n_expl / n_words > 0.012:
+        stops.append((0, f"пояснень {n_expl} ({n_bo} «бо»)",
+                      "текст пояснює себе: дати факт і зупинитись, він працює сам"))
     for i, s in enumerate(sentences(text)):
         n_i = len(re.findall(r"(?<=[\s,])і\s", " " + s.lower()))
         if n_i >= 4:
