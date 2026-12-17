@@ -185,7 +185,7 @@ def check(text):
     n_bo = sum(1 for w in words if w == "бо")
     n_expl = n_bo + len(re.findall(r"\bтому що\b|\bчерез те,? що\b|\bадже\b|\bоскільки\b",
                                    text.lower()))
-    if n_bo >= 3 or n_expl >= 4 or n_expl / n_words > 0.012:
+    if n_bo >= 3 or n_expl >= 4 or (n_words >= 120 and n_expl / n_words > 0.012):
         stops.append((0, f"пояснень {n_expl} ({n_bo} «бо»)",
                       "текст пояснює себе: дати факт і зупинитись, він працює сам"))
     for i, s in enumerate(sentences(text)):
@@ -210,6 +210,56 @@ def check(text):
         ln = text[:m.start()].count("\n") + 1
         stops.append((ln, m.group(0).strip(),
                       "шаблон «він з тих, хто»: описати цю людину, а не її тип"))
+
+    # визначення через заперечення: «мовчання це не байдужість», «це не сервіс»
+    # фіксуємо тільки замкнену формулу: після неї крапка або кома
+    VERB_TAIL = re.compile(
+        r"(?:ось|ась|ись|ється|ються|ає|яє|ить|ать|ять|ують|уть|ешся|имеш)$"
+        r"|^(?:буде|було|стане|вийде|піде|прийде|зміниться|значить|означає)$",
+        re.I)
+    DEF_RX = re.compile(
+        r"\b(?:це|воно)\s+(?:вже\s+)?не\s+(?:про\s+)?(\w+)(?=\s*[.,!]|\s*$)"
+        r"|\b\w+\s+це\s+не\s+(\w+)(?=\s*[.,!]|\s*$)",
+        re.I | re.M)
+    for m in DEF_RX.finditer(text):
+        if VERB_TAIL.search(m.group(1) or m.group(2) or ""):
+            continue
+        ln = text[:m.start()].count("\n") + 1
+        stops.append((ln, m.group(0).strip(),
+                      "визначення через заперечення: сказати, чим воно є, і зупинитись"))
+
+    # пивот «це не про нього, це про тебе»
+    PIVOT_RX = re.compile(r"не\s+про\s+\w+[.,]?\s+(?:це\s+)?про\s+", re.I)
+    for m in PIVOT_RX.finditer(text):
+        ln = text[:m.start()].count("\n") + 1
+        stops.append((ln, m.group(0).strip(),
+                      "пивот «не про X, про Y»: прибрати, залишити тільки Y"))
+
+    # нагнітання через ряд заперечень: «не сварилась, не кричала, не чекала»
+    for s in sentences(text):
+        if len(re.findall(r"(?:^|[\s,])не\s+\w+(?:лась|лася|ла|ли|в|ив)\b", s.lower())) >= 3:
+            stops.append((0, s[:70],
+                          "ряд заперечень перед «ти просто»: сказати, що було, без розгону"))
+
+    # канцелярит і слова-затички
+    OFFICE_RX = re.compile(
+        r"\bконкретн\w*\b|\bдан(?:ий|а|е|ої|ому)\b|\bпевн(?:ою мірою|ий момент)\b"
+        r"|\bвідбува(?:ється|ються|тиметься)\b|\bмає місце\b|\bу зв'язку з\b"
+        r"|\bщодо того\b|\bстосовно того\b|\bз цього приводу\b",
+        re.I)
+    office = [m.group(0) for m in OFFICE_RX.finditer(text)]
+    if len(office) >= 2:
+        stops.append((0, ", ".join(office[:4]),
+                      "канцелярит: сказати простіше, як говорять уголос"))
+
+    # афористичне порівняння «сильніше за будь-яку сварку»
+    APHOR_RX = re.compile(
+        r"(?:більше|сильніше|важче|гірше|дорожче|вагоміше)\s+(?:за|ніж)\s+будь[- ]як",
+        re.I)
+    for m in APHOR_RX.finditer(text):
+        ln = text[:m.start()].count("\n") + 1
+        stops.append((ln, m.group(0).strip(),
+                      "афористичне порівняння «сильніше за будь-яку»: прибрати"))
 
     # питання в кінці кожного повідомлення
     blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip()]
